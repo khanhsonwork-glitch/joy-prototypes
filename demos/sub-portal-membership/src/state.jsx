@@ -49,7 +49,6 @@ export function MembershipProvider({children}) {
         setM((x) => ({...x, card: {brand: 'Visa', last4: '1881', exp: '08/29'}}));
         say('Payment method updated. It will be used for your next renewal.');
       },
-      switchPlan: (name) => say(`Done. You move to ${name} when your current year ends on ${m?.paidThrough}.`),
       addToCart: () => {
         setCart((n) => n + 1);
         say('The Crew was added to your cart.');
@@ -66,9 +65,8 @@ export function MembershipProvider({children}) {
 
 export const useMembership = () => useContext(Ctx);
 
-/** Card chip: label + tone for each status. */
+/** Card chip: label + tone for each status. Only the portal has chips; the Membership page has none. */
 export function chipFor(m) {
-  if (m.kind === 'onetime') return {label: 'Active', tone: 'ok'};
   if (m.status === 'failed') return {label: m.pastGrace ? 'Benefits stopped' : 'Payment failed', tone: 'bad'};
   if (m.status === 'cancelled') return {label: 'Cancelled', tone: 'muted'};
   if (m.status === 'paused') return {label: 'Paused', tone: 'warn'};
@@ -76,22 +74,30 @@ export function chipFor(m) {
   return {label: 'Active', tone: 'ok'};
 }
 
-/** The one line under the plan name, per status. */
+/**
+ * The one status line, per status. These are the words the Membership page already prints in the member
+ * frame (membership-page-strings.ts / join.ts), so portal and page say the same sentence. Only "Ended {date}"
+ * is portal-only: the Membership page shows the Join button for a former member instead.
+ */
 export function lineFor(m) {
-  if (m.kind === 'onetime') return `Paid once. Member until ${m.memberUntil}. It does not renew.`;
+  if (m.kind === 'onetime') return `Member until ${m.memberUntil}.`;
   if (m.status === 'failed') {
     return m.pastGrace
-      ? `The ${m.price} renewal on ${m.renews} did not go through and your benefits have stopped.`
-      : `We couldn't charge ${m.price} on ${m.renews}. Update your card by ${m.graceEnds} to keep your benefits.`;
+      ? 'Your last payment didn’t go through, so your benefits have stopped. Update your payment method to get them back.'
+      : 'Your last payment didn’t go through. Update your payment method to keep your benefits.';
   }
-  if (m.status === 'cancelled') return `Auto-renew is off. Benefits until ${m.paidThrough}.`;
-  if (m.status === 'paused') return `Paused. Benefits until ${m.paidThrough}.`;
+  if (m.status === 'cancelled') return `Benefits until ${m.paidThrough}`;
+  if (m.status === 'paused') return m.benefitsEnded ? `Your benefits ended on ${m.paidThrough}.` : `Benefits until ${m.paidThrough}`;
   if (m.status === 'expired') return `Ended ${m.endedOn}.`;
-  if (m.renewsIn) return `Renews in ${m.renewsIn} days, on ${m.renews}.`;
-  return `Renews ${m.renews}.`;
+  return `Renews ${m.renews}`;
 }
 
-/** The main button of a card or page, per status: [label, route key]. */
+/** Portal-only extra on the detail page: the days-to-charge strip (the only text the Membership page does not have). */
+export function soonLine(m) {
+  return m.renewsIn ? `Renews in ${m.renewsIn} days, on ${m.renews}.` : '';
+}
+
+/** The main button of a card or page, per status: [label, route key]. Labels match the Membership page buttons. */
 export function actionFor(m) {
   if (m.kind === 'onetime') return {label: 'Buy again', key: 'buy'};
   if (m.status === 'failed') return {label: 'Update payment', key: 'pay'};

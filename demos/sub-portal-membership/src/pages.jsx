@@ -1,19 +1,17 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Icon} from './icons.jsx';
 import {Chip, Notice, Perk, Skeleton} from './ui.jsx';
-import {actionFor, chipFor, lineFor, useMembership} from './state.jsx';
+import {actionFor, chipFor, lineFor, soonLine, useMembership} from './state.jsx';
 import {CUSTOMER, PERKS} from './data.js';
-import {useHistoryRows, useRun} from './portal.jsx';
+import {inPortal, useHistoryRows, useRun} from './portal.jsx';
 import {useNavigate} from './shell/router.jsx';
 
 /* ───────────── Membership detail in the portal ───────────── */
 
 function menuItems(m) {
-  if (m.kind === 'onetime') return [{label: 'Buy again', key: 'buy'}];
   if (m.status === 'cancelled') return [{label: 'Keep my membership', key: 'keep'}];
   if (m.status === 'expired') return [];
   const items = [{label: 'Update payment method', key: 'pay'}];
-  if (m.status === 'active') items.push({label: 'Change plan', key: 'switch'});
   if (m.status === 'paused') items.unshift({label: 'Resume membership', key: 'resume'});
   items.push({label: 'Turn off auto-renew', key: 'cancel'});
   return items;
@@ -42,7 +40,7 @@ function EditMenu({m}) {
   if (!items.length) return null;
   const choose = (key) => {
     setOpen(false);
-    if (key === 'pay' || key === 'switch' || key === 'cancel') openModal(key);
+    if (key === 'pay' || key === 'cancel') openModal(key);
     else run(key);
   };
   return (
@@ -69,12 +67,13 @@ function StatusBanner({m}) {
   const run = useRun();
   const main = actionFor(m);
   const tone = m.status === 'failed' ? 'bad' : m.status === 'active' && !m.renewsIn ? null : m.status === 'active' ? 'info' : 'muted';
+  const text = m.status === 'active' ? soonLine(m) : lineFor(m);
   if (!tone) return null;
   return (
     <div className={`nb-banner nb-banner--${tone}`} role="group" aria-label="Membership status">
       <Icon name={m.status === 'failed' ? 'alert' : 'clock'} size={18} />
-      <p>{lineFor(m)}</p>
-      {main && m.kind !== 'onetime' ? (
+      <p>{text}</p>
+      {main ? (
         <button type="button" className="nb-btn nb-btn--dark nb-btn--small" onClick={() => run(main.key)}>
           {main.label}
         </button>
@@ -87,15 +86,12 @@ function PlanCard({m}) {
   const navigate = useNavigate();
   const rows = [];
   rows.push(['Price', m.priceLine]);
-  if (m.kind === 'onetime') {
-    rows.push(['Member until', m.memberUntil]);
-    rows.push(['Renewal', 'None. Buy again to add another year.']);
-  } else if (m.status === 'active') {
+  if (m.status === 'active') {
     rows.push(['Next charge', `${m.renews} · ${m.price}`]);
     rows.push(['Paid through', m.paidThrough]);
   } else if (m.status === 'failed') {
     rows.push(['Charge due', `${m.renews} · ${m.price}`]);
-    rows.push([m.pastGrace ? 'Benefits stopped' : 'Benefits until', m.pastGrace ? m.graceEnds : m.graceEnds]);
+    rows.push([m.pastGrace ? 'Benefits stopped' : 'Update card by', m.graceEnds]);
   } else if (m.status === 'expired') {
     rows.push(['Ended', m.endedOn]);
   } else {
@@ -143,7 +139,7 @@ function HistoryTab({m}) {
             <span>
               <strong>{row.what}</strong>
               <small>
-                {row.date} · {m.kind === 'onetime' ? 'Order' : 'Charge ID'} {row.charge}
+                {row.date} · Charge ID {row.charge}
               </small>
             </span>
             <span className="nb-history__amount">
@@ -171,22 +167,23 @@ export function MembershipDetail() {
       </div>
     );
   }
-  if (!m) {
+  if (!inPortal(m)) {
+    const elsewhere = !!m;
     return (
       <div className="nb-page">
         <a className="nb-back-link" href="#/portal">
           <Icon name="back" size={16} /> My subscriptions
         </a>
         <div className="nb-card nb-card--flat nb-unchanged" role={state === 'error' ? 'alert' : undefined}>
-          <h2 className="nb-h2">{state === 'error' ? "We couldn't load your membership" : "You don't have a membership yet"}</h2>
-          <p>{state === 'error' ? 'Nothing has changed on your membership. Try again in a moment.' : 'Join The Crew and your plan, renewal date and benefits show up here.'}</p>
+          <h2 className="nb-h2">{state === 'error' ? "We couldn't load your membership" : elsewhere ? (m.disconnected ? 'Joy Subscription is disconnected' : 'This membership is on the membership page') : "You don't have a membership yet"}</h2>
+          <p>{state === 'error' ? 'Nothing has changed on your membership. Try again in a moment.' : elsewhere ? (m.disconnected ? 'Prototype note: not verified whether the portal still lists a membership once the shop has disconnected Joy Subscription (PRD open question 4).' : 'A one-time plan has no subscription to manage, so the portal does not list it. See your benefits and member-until date on the membership page.') : 'Join The Crew and your plan, renewal date and benefits show up here.'}</p>
           {state === 'error' ? (
             <button type="button" className="nb-btn nb-btn--outline" onClick={actions.reload}>
               Try again
             </button>
           ) : (
             <a className="nb-btn nb-btn--dark" href="#/membership">
-              See The Crew
+              {elsewhere ? 'Open the membership page' : 'See The Crew'}
             </a>
           )}
         </div>
@@ -245,11 +242,6 @@ export function MembershipDetail() {
                   <small>Expires {m.card.exp}</small>
                 </div>
               </section>
-            ) : m.kind === 'onetime' ? (
-              <section className="nb-card nb-card--flat">
-                <h2 className="nb-h2">Payment</h2>
-                <p className="nb-row">You paid at checkout. No card is saved and nothing renews by itself.</p>
-              </section>
             ) : null}
           </aside>
         </div>
@@ -260,44 +252,37 @@ export function MembershipDetail() {
 
 /* ───────────── Joy Membership page, signed in as a member ───────────── */
 
+// The member frame of the real Membership page (join.ts memberFrame): heading, one line, one button. No chip.
+// A button shows only while Joy Subscription is connected (join.ts:50-51). The plan line is the PRD's proposed addition (H).
+const MEMBER_BUTTON = {active: 'Manage membership', failed: 'Update payment', cancelled: 'Keep my membership', paused: 'Resume membership'};
+
 function MemberFrame({m}) {
   const {actions} = useMembership();
   const run = useRun();
   const navigate = useNavigate();
-  const main = actionFor(m);
-  const chipLine = lineFor(m);
-  const joinAgain = m.status === 'expired';
-  const failedLate = m.status === 'failed' && m.pastGrace;
+  const oneTime = m.kind === 'onetime';
+  const pastGrace = m.status === 'failed' && m.pastGrace;
+  const label = oneTime ? 'Buy again' : m.disconnected ? null : MEMBER_BUTTON[m.status];
+  const open = () => {
+    if (oneTime) actions.addToCart();
+    else if (m.status === 'active') navigate('/portal/membership');
+    else run({failed: 'pay', cancelled: 'keep', paused: 'resume'}[m.status]);
+  };
   return (
     <div className={`nb-member-frame nb-member-frame--${m.status}`} data-view={m.status}>
-      {failedLate ? null : <p className="nb-member-heading">{m.status === 'paused' ? 'Your membership is paused.' : joinAgain ? 'Welcome back, Maya' : "You're a member"}</p>}
-      {/* Small addition proposed in the PRD: plan, price and start date next to the status line */}
-      {!joinAgain ? (
-        <p className="nb-member-plan">
-          {m.planName} · {m.priceLine} · member since {m.since}
-        </p>
+      {pastGrace ? null : <p className="nb-member-heading">{m.status === 'paused' ? 'Your membership is paused.' : "You're a member"}</p>}
+      <p className="nb-member-plan">
+        {m.planName} · {m.priceLine} · member since {m.since}
+      </p>
+      <p className="nb-member-line">{lineFor(m)}</p>
+      {label ? (
+        <div className="nb-member-actions">
+          <button type="button" className="nb-btn nb-btn--dark" onClick={open}>
+            {label}
+          </button>
+        </div>
       ) : null}
-      <p className="nb-member-line">{chipLine}</p>
-      <div className="nb-member-actions">
-        {joinAgain ? (
-          <button type="button" className="nb-btn nb-btn--dark" onClick={actions.addToCart}>
-            Join for {m.price}/{m.period}
-          </button>
-        ) : main ? (
-          <button type="button" className="nb-btn nb-btn--dark" onClick={() => (m.kind === 'onetime' ? actions.addToCart() : run(main.key))}>
-            {m.kind === 'onetime' ? 'Buy again' : main.label}
-          </button>
-        ) : (
-          <button type="button" className="nb-btn nb-btn--dark" onClick={() => navigate('/portal/membership')}>
-            Manage membership
-          </button>
-        )}
-        {main && !joinAgain && m.kind !== 'onetime' ? (
-          <button type="button" className="nb-link" onClick={() => navigate('/portal/membership')}>
-            Manage membership
-          </button>
-        ) : null}
-      </div>
+      {m.disconnected ? <p className="nb-muted">Prototype note: the shop disconnected Joy Subscription, so the page hides the button.</p> : null}
     </div>
   );
 }
@@ -335,7 +320,7 @@ export function MembershipPage() {
               Try again
             </button>
           </div>
-        ) : m ? <MemberFrame m={m} /> : <VisitorFrame />}
+        ) : m && m.status !== 'expired' ? <MemberFrame m={m} /> : <VisitorFrame />}
       </section>
       <section className="nb-included">
         <h2 className="nb-h2 nb-h2--big">What's included</h2>
@@ -377,14 +362,20 @@ export function EmailPreview() {
         <p className="nb-email__fact">
           {plan.kind === 'onetime' ? `Member until ${plan.memberUntil}. It does not renew.` : `${plan.priceLine}. Renews ${plan.renews}.`}
         </p>
-        <button type="button" className="nb-btn nb-btn--dark" onClick={() => navigate('/portal/membership')}>
+        <button type="button" className="nb-btn nb-btn--dark" onClick={() => navigate(plan.kind === 'onetime' ? '/membership' : '/portal/membership')}>
           View my membership
         </button>
-        <p className="nb-email__small">
-          Want the full list of benefits first? <a href="#/membership">See your benefits</a>
-        </p>
+        {plan.kind === 'onetime' ? null : (
+          <p className="nb-email__small">
+            Want the full list of benefits first? <a href="#/membership">See your benefits</a>
+          </p>
+        )}
       </article>
-      <p className="nb-muted nb-email-note">The button opens your membership in the subscription portal. The link under it opens the membership page.</p>
+      <p className="nb-muted nb-email-note">
+        {plan.kind === 'onetime'
+          ? 'A one-time plan is not in the portal, so the button opens the membership page.'
+          : 'The button opens your membership in the subscription portal. The link under it opens the membership page.'}
+      </p>
     </div>
   );
 }

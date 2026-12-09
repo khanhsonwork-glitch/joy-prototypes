@@ -3,6 +3,9 @@ import {Icon} from './icons.jsx';
 import {Chip, Notice, Perk, Skeleton} from './ui.jsx';
 import {actionFor, chipFor, lineFor, useMembership} from './state.jsx';
 import {PRODUCT_SUB, CUSTOMER, HISTORY} from './data.js';
+
+/** A one-time plan has no Joy Sub contract, so the portal never lists it (Alex 09/12): it lives on the Membership page only. */
+export const inPortal = (m) => !!m && m.kind !== 'onetime' && !m.disconnected;
 import {useNavigate} from './shell/router.jsx';
 
 /** Runs the main button of a membership, wherever it sits. */
@@ -19,7 +22,7 @@ export function useRun() {
 
 function Tiles({m, empty}) {
   // A failed charge still counts as Active here: the contract is retrying, the card carries the warning.
-  const memberStatus = !m ? null : m.kind === 'onetime' || m.status === 'failed' ? 'active' : m.status;
+  const memberStatus = !inPortal(m) ? null : m.status === 'failed' ? 'active' : m.status;
   const count = (status) => (empty ? 0 : (status === 'active' ? 1 : 0) + (memberStatus === status ? 1 : 0));
   const tiles = [
     ['active', 'Active', 'box', 'ok'],
@@ -103,7 +106,7 @@ export function MembershipCard({m}) {
         </span>
         <div>
           <strong className="nb-clamp">{m.planName}</strong>
-          <span>{m.kind === 'onetime' ? 'Membership · paid once' : 'Membership'}</span>
+          <span>Membership</span>
         </div>
         <Chip tone={chip.tone}>{chip.label}</Chip>
       </header>
@@ -158,7 +161,15 @@ function MembershipSlot() {
       </article>
     );
   }
-  if (!m) return null;
+  if (m && m.disconnected) {
+    return (
+      <article className="nb-card nb-card--flat nb-unchanged" aria-label="Prototype note">
+        <h3 className="nb-card__title">Prototype note</h3>
+        <p className="nb-muted">Not verified: whether the portal still lists this membership once the shop has disconnected Joy Subscription. Open question 4 in the PRD.</p>
+      </article>
+    );
+  }
+  if (!inPortal(m)) return null;
   return <MembershipCard m={m} />;
 }
 
@@ -190,10 +201,10 @@ export function Portal() {
   const [tab, setTab] = useState('subs');
   const [filter, setFilter] = useState('all');
   const empty = state === 'empty';
-  const total = empty ? 0 : m ? 2 : state === 'loading' || state === 'error' ? 2 : 1;
+  const total = empty ? 0 : inPortal(m) || state === 'loading' || state === 'error' ? 2 : 1;
   const showProduct = !empty && (filter === 'all' || filter === 'active');
-  const memberStatus = m ? (m.kind === 'onetime' ? 'active' : m.status === 'failed' ? 'active' : m.status) : 'active';
-  const showMember = filter === 'all' || filter === memberStatus || !m;
+  const memberStatus = inPortal(m) ? (m.status === 'failed' ? 'active' : m.status) : 'active';
+  const showMember = filter === 'all' || filter === memberStatus || !inPortal(m);
   return (
     <div className="nb-page">
       <PortalHead />
@@ -266,7 +277,7 @@ export function ProductDetail() {
 }
 
 export function useHistoryRows(m) {
-  const rows = [...HISTORY[m.kind]];
+  const rows = [...HISTORY];
   if (m.status === 'failed') rows.unshift({date: m.renews, what: 'Membership fee, renewal', amount: m.price, result: 'Failed', charge: '1002-2'});
   return rows;
 }

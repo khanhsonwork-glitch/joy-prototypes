@@ -70,7 +70,7 @@ export function Modal({title, onClose, children, footer}) {
   const box = useRef(null);
   useEffect(() => {
     const before = document.activeElement;
-    box.current?.querySelector('input, button, [href]')?.focus();
+    (box.current?.querySelector('[data-autofocus]') || box.current?.querySelector('input, button, [href]'))?.focus();
     const onKey = (event) => {
       if (event.key === 'Escape') onClose();
     };

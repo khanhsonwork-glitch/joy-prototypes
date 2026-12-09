@@ -43,6 +43,9 @@ const BASE = {
   renewsIn: null
 };
 
+// Days before a charge when the portal detail page says "Renews in X days" (the PRD's proposed N).
+export const SOON_DAYS = 7;
+
 export function membershipFor(state) {
   switch (state) {
     case 'soon':
@@ -55,6 +58,10 @@ export function membershipFor(state) {
       return {...BASE, status: 'cancelled'};
     case 'paused':
       return {...BASE, status: 'paused'};
+    case 'pausedend':
+      return {...BASE, status: 'paused', benefitsEnded: true, paidThrough: 'Nov 30, 2027'};
+    case 'disconnected':
+      return {...BASE, disconnected: true};
     case 'expired':
       return {...BASE, status: 'expired', endedOn: 'Dec 8, 2027'};
     case 'onetime':
@@ -77,7 +84,4 @@ export function membershipFor(state) {
   }
 }
 
-export const HISTORY = {
-  recurring: [{date: 'Dec 9, 2026', what: 'Membership fee, first year', amount: '$49.00', result: 'Paid', charge: '1002-1'}],
-  onetime: [{date: 'Dec 9, 2026', what: 'Membership, 1 year (online order)', amount: '$49.00', result: 'Paid', charge: '#1004'}]
-};
+export const HISTORY = [{date: 'Dec 9, 2026', what: 'Membership fee, first year', amount: '$49.00', result: 'Paid', charge: '1002-1'}];
