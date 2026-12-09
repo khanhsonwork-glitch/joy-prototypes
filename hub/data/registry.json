@@ -1080,6 +1080,28 @@
     },
     {
       "product": "loyalty",
+      "slug": "sub-portal-membership",
+      "name": "Paid membership in the Joy Sub portal",
+      "area": "Prototype",
+      "surfaces": [
+        "Storefront"
+      ],
+      "status": "review",
+      "stage": null,
+      "updated": "2026-12-09",
+      "round": null,
+      "notion": null,
+      "prd": null,
+      "migrated": true,
+      "shot": "/shots/loyalty-sub-portal-membership.jpg",
+      "reviewUrl": "/loyalty/sub-portal-membership/#/portal/membership",
+      "kind": "prototype",
+      "aliases": [],
+      "legacy": [],
+      "parity": null
+    },
+    {
+      "product": "loyalty",
       "slug": "sync-shopify-discounts",
       "name": "Sync Shopify discounts (My coupons)",
       "area": "On-site content",
