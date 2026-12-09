@@ -258,15 +258,14 @@ const MEMBER_BUTTON = {active: 'Manage membership', failed: 'Update payment', ca
 
 function MemberFrame({m}) {
   const {actions} = useMembership();
-  const run = useRun();
   const navigate = useNavigate();
   const oneTime = m.kind === 'onetime';
   const pastGrace = m.status === 'failed' && m.pastGrace;
   const label = oneTime ? 'Buy again' : m.disconnected ? null : MEMBER_BUTTON[m.status];
+  // PRD F: every button here opens the contract's detail page in the portal (joy_action + contractId). This page never changes the contract itself.
   const open = () => {
     if (oneTime) actions.addToCart();
-    else if (m.status === 'active') navigate('/portal/membership');
-    else run({failed: 'pay', cancelled: 'keep', paused: 'resume'}[m.status]);
+    else navigate('/portal/membership');
   };
   return (
     <div className={`nb-member-frame nb-member-frame--${m.status}`} data-view={m.status}>
