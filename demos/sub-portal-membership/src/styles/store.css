@@ -234,7 +234,8 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
   .nb-logo {grid-area: logo; font-size: 28px;}
   .nb-tools {grid-area: tools;}
   .nb-nav {grid-area: nav; overflow-x: auto; gap: 18px; padding: 0; border-top: 1px solid var(--nb-line); white-space: nowrap; font-size: 11px;}
-  .nb-nav span {padding: 14px 0;}
+  .nb-nav span:nth-child(n+2):not(:last-child) {display: none;}
+  .nb-nav {gap: 22px; padding: 12px 0; justify-content: flex-start;}
   .nb-page {padding: 20px 16px 32px;}
   .nb-name {font-size: 36px;}
   .nb-tiles {grid-template-columns: 1fr 1fr; gap: 10px;}
